@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>unified-video-controls</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; margin: 0; padding: 12px 14px; width: 300px; font-size: 13px; color: #222; }
+  .host { font-weight: 600; word-break: break-all; margin-bottom: 8px; }
+  label { display: block; margin: 6px 0; word-break: break-all; }
+  h2 { font-size: 12px; font-weight: 600; color: #555; margin: 12px 0 4px; }
+  .note { color: #666; font-size: 12px; margin: 8px 0; line-height: 1.5; }
+  a { color: #1a73e8; cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="host" id="host"></div>
+  <div id="controls">
+    <label><input type="checkbox" id="enabled" /> このサイトで使う</label>
+    <label><input type="checkbox" id="pass-click" /> クリックで再生・停止しない</label>
+    <div id="frames" hidden>
+      <h2>動画のある iframe</h2>
+      <div id="frame-list"></div>
+    </div>
+    <p class="note" id="reload-note" hidden>開き直すと反映されます</p>
+  </div>
+  <p class="note" id="unsupported" hidden>このページでは動きません</p>
+  <a id="open-options">設定を開く</a>
+  <script type="module" src="/src/popup.ts"></script>
+</body>
+</html>

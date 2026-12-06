@@ -10,6 +10,7 @@
 | [highlight-crawlable-anchors](highlight-crawlable-anchors/) | ページ内のリンクをクロールされるかどうかで色分けする | 要 |
 | [study-sence-deduce](study-sence-deduce/) | dev / stg / prod の環境リボン、環境の切り替え、URL のテンプレ保存 | 要 |
 | [tab-sweeper](tab-sweeper/) | 重複したタブや、URL・タイトルで絞り込んだタブをまとめて閉じる | 不要 |
+| [unified-video-controls](unified-video-controls/) | 動画サイトごとにばらばらなコントローラとショートカットを、共通のものに揃える | 要 |
 
 ## 入れ方
 
