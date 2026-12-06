@@ -51,6 +51,13 @@ chrome.runtime.onMessage.addListener((msg: Message, sender, sendResponse: (r: Ru
     return;
   }
 
+  if (msg.type === "uvc:suspend") {
+    chrome.tabs
+      .sendMessage<Message>(tabId, { type: "uvc:suspend-apply", suspended: msg.suspended })
+      .catch(() => undefined);
+    return;
+  }
+
   if (msg.type === "uvc:relay") {
     chrome.tabs
       .sendMessage<Message, RunResponse>(tabId, { type: "uvc:run", action: msg.action }, { frameId: msg.frameId })

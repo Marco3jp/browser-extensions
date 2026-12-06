@@ -24,6 +24,10 @@ import {
 } from "../media-math";
 import type { Settings } from "../settings";
 import { ControllerVisibility } from "../visibility";
+import { PeakHold, formatDb, meterFraction } from "../audio-level";
+import { formatDebugText, type DebugSection } from "../debug-info";
+import { DebugCollector } from "./debug-collector";
+import { LevelMeter } from "./level-meter";
 import {
   HOST_TAG,
   composedAncestors,
@@ -78,6 +82,9 @@ function cloneMouseEvent(e: MouseEvent): MouseEvent {
 }
 const DRAG_SEEK_INTERVAL_MS = 150;
 const OSD_MS = 900;
+const DEBUG_INTERVAL_MS = 500;
+// これ以上なら 0 dB に達したとみなして赤字にする
+const CLIP_DB = -0.1;
 
 function q<T extends Element>(root: ParentNode, selector: string): T {
   const el = root.querySelector<T>(selector);
@@ -116,6 +123,9 @@ export class VideoOverlay {
   private readonly ccBtn: HTMLElement;
   private readonly fsBtn: HTMLElement;
   private readonly osdEl: HTMLElement;
+  private readonly meterBars: HTMLElement[];
+  private readonly meterDb: HTMLElement;
+  private readonly debugBody: HTMLElement;
 
   private readonly visibility: ControllerVisibility;
   private readonly estimator = new FrameDurationEstimator();
@@ -135,6 +145,18 @@ export class VideoOverlay {
   private osdTimer: ReturnType<typeof setTimeout> | null = null;
   private renderQueued = false;
   private disposed = false;
+  private suspended = false;
+
+  private readonly meter = new LevelMeter();
+  private readonly peakHolds = [new PeakHold(), new PeakHold()];
+  private meterOn = false;
+  private meterError: string | null = null;
+  private meterRaf = 0;
+  private heldPeakDb = -Infinity;
+
+  private readonly collector: DebugCollector;
+  private debugTimer: ReturnType<typeof setInterval> | null = null;
+  private debugText = "";
 
   constructor(
     readonly video: HTMLVideoElement,
@@ -186,6 +208,10 @@ export class VideoOverlay {
     this.ccBtn = q(root, ".cc");
     this.fsBtn = q(root, ".fs");
     this.osdEl = q(root, ".osd");
+    this.meterBars = Array.from(root.querySelectorAll<HTMLElement>(".meter .ch"));
+    this.meterDb = q(root, ".meter-db");
+    this.debugBody = q(root, ".debug-body");
+    this.collector = new DebugCollector(video);
 
     this.visibility = new ControllerVisibility({
       delays: () => this.ctx.settings().hideDelays,
@@ -194,6 +220,7 @@ export class VideoOverlay {
         this.wrap.classList.toggle("hidden", !visible);
         if (!visible) this.menu.classList.remove("open");
         else this.scheduleRender();
+        this.updateMeterLoop();
       },
     });
     this.visibility.setPaused(video.paused);
@@ -299,6 +326,7 @@ export class VideoOverlay {
 
   run(action: Action): void {
     this.lastInteractionAt = Date.now();
+    this.meter.resume();
     switch (action.type) {
       case "seek":
         if (action.unit === "frames") this.stepFrames(action.amount);
@@ -316,6 +344,15 @@ export class VideoOverlay {
       case "toggleFullscreen":
         void this.toggleFullscreen();
         break;
+      case "toggleDebug":
+        this.setDebug(!this.debugTimer);
+        break;
+      case "toggleMeter":
+        this.setMeter(!this.meterOn);
+        break;
+      case "toggleSuspend":
+        // タブ全体の切り替えなので main.ts が扱う
+        break;
     }
     this.visibility.poke();
   }
@@ -327,8 +364,141 @@ export class VideoOverlay {
     if (this.rvfcHandle !== null) this.video.cancelVideoFrameCallback(this.rvfcHandle);
     if (this.osdTimer) clearTimeout(this.osdTimer);
     this.visibility.dispose();
+    this.setDebug(false);
+    this.setMeter(false);
     this.unstretch();
     this.host.remove();
+  }
+
+  // サイト本来のプレイヤーを操作したいときのために、板をクリックもカーソルも受けない状態にする。
+  // 案内を出すため、板そのものは出したままにして中身だけ消す
+  setSuspended(suspended: boolean): void {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    this.wrap.classList.toggle("suspended", suspended);
+    if (suspended) {
+      this.menu.classList.remove("open");
+      this.setHovered(false);
+      this.setPointerTarget(null);
+      this.captured = null;
+      this.dragging = null;
+    }
+    this.osd(suspended ? "コントローラを止めました（o で戻す）" : "コントローラを戻しました");
+    this.updateMeterLoop();
+  }
+
+  // --- デバッグ情報 ---
+
+  private setDebug(on: boolean): void {
+    if (on === (this.debugTimer !== null)) return;
+    this.wrap.classList.toggle("debug-on", on);
+    if (on) {
+      this.collector.reset();
+      this.renderDebug();
+      this.debugTimer = setInterval(() => this.renderDebug(), DEBUG_INTERVAL_MS);
+    } else if (this.debugTimer) {
+      clearInterval(this.debugTimer);
+      this.debugTimer = null;
+    }
+    this.updateMeterLoop();
+  }
+
+  private renderDebug(): void {
+    const sections = this.collector.collect({
+      frameDuration: this.estimator.estimate(),
+      playerRoot: this.playerRoot(),
+      passClick: this.ctx.passClick(),
+      meter: this.meterSummary(),
+    });
+    this.debugText = formatDebugText(sections);
+    this.debugBody.replaceChildren(...sections.flatMap((s) => this.debugSectionNodes(s)));
+  }
+
+  private debugSectionNodes(section: DebugSection): Node[] {
+    const title = document.createElement("div");
+    title.className = "sec";
+    title.textContent = section.title;
+    const rows = section.rows.map(([k, v]) => {
+      const row = document.createElement("div");
+      const key = document.createElement("span");
+      key.className = "k";
+      key.textContent = `${k}: `;
+      row.append(key, v);
+      return row;
+    });
+    return [title, ...rows];
+  }
+
+  private copyDebug(): void {
+    navigator.clipboard
+      .writeText(this.debugText)
+      .then(() => this.osd("デバッグ情報をコピーしました"))
+      .catch(() => this.osd("コピーできませんでした"));
+  }
+
+  // --- 音量計 ---
+
+  private setMeter(on: boolean): void {
+    if (on === this.meterOn) return;
+    if (on) {
+      const error = this.meter.start(this.video);
+      this.meterError = error;
+      if (error) {
+        this.osd(error);
+        return;
+      }
+    } else {
+      this.meter.stop();
+      for (const h of this.peakHolds) h.reset();
+      this.heldPeakDb = -Infinity;
+    }
+    this.meterOn = on;
+    this.wrap.classList.toggle("meter-on", on);
+    if (!this.disposed) this.osd(on ? "音量計を出しました" : "音量計を消しました");
+    this.updateMeterLoop();
+  }
+
+  private meterSummary(): string {
+    if (!this.meterOn) return this.meterError ?? "オフ（v で出す）";
+    if (!this.meter.hasAudio) return "音声トラックがありません";
+    return `直近の最大 ${formatDb(this.heldPeakDb)}（素材の音量。プレイヤーの音量設定をかける前）`;
+  }
+
+  // 見えていないときは測らない
+  private updateMeterLoop(): void {
+    const active =
+      this.meterOn && !this.suspended && !this.disposed && (this.visibility.isVisible || this.debugTimer !== null);
+    if (active && this.meterRaf === 0) {
+      const tick = () => {
+        this.drawMeter();
+        this.meterRaf = requestAnimationFrame(tick);
+      };
+      this.meterRaf = requestAnimationFrame(tick);
+    } else if (!active && this.meterRaf !== 0) {
+      cancelAnimationFrame(this.meterRaf);
+      this.meterRaf = 0;
+    }
+  }
+
+  private drawMeter(): void {
+    if (!this.meter.hasAudio) {
+      this.meterDb.textContent = "音声なし";
+      return;
+    }
+    const levels = this.meter.read();
+    const now = performance.now();
+    let held = -Infinity;
+    levels.forEach((level, i) => {
+      const hold = this.peakHolds[i].update(level.peakDb, now);
+      held = Math.max(held, hold);
+      const bar = this.meterBars[i];
+      if (!bar) return;
+      (bar.firstElementChild as HTMLElement).style.width = `${meterFraction(level.peakDb) * 100}%`;
+      (bar.lastElementChild as HTMLElement).style.left = `${meterFraction(hold) * 100}%`;
+    });
+    this.heldPeakDb = held;
+    this.meterDb.textContent = formatDb(held);
+    this.meterDb.classList.toggle("clip", held >= CLIP_DB);
   }
 
   // --- 重ね方 ---
@@ -558,8 +728,12 @@ export class VideoOverlay {
         return;
       }
       this.lastInteractionAt = Date.now();
+      this.meter.resume();
       this.togglePlay();
     });
+
+    on(q<HTMLElement>(this.root, ".debug .copy"), "click", () => this.copyDebug());
+    on(q<HTMLElement>(this.root, ".debug .close"), "click", () => this.setDebug(false));
 
     on(this.playBtn, "click", () => this.togglePlay());
     on(this.muteBtn, "click", () => this.toggleMute());

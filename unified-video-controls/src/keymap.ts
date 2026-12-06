@@ -8,7 +8,10 @@ export type Action =
   | { type: "volume"; delta: number }
   | { type: "toggleMute" }
   | { type: "rate"; delta: number }
-  | { type: "toggleFullscreen" };
+  | { type: "toggleFullscreen" }
+  | { type: "toggleSuspend" }
+  | { type: "toggleDebug" }
+  | { type: "toggleMeter" };
 
 export interface KeyInput {
   key: string;
@@ -84,6 +87,9 @@ export function resolveAction(e: KeyInput, seek: Record<SeekModifier, SeekAmount
     const k = e.key.toLowerCase();
     if (k === "m") return { type: "toggleMute" };
     if (k === "f") return { type: "toggleFullscreen" };
+    if (k === "o") return { type: "toggleSuspend" };
+    if (k === "i") return { type: "toggleDebug" };
+    if (k === "v") return { type: "toggleMeter" };
   }
 
   return null;

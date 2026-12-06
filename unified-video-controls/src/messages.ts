@@ -30,7 +30,24 @@ export interface RunMessage {
   action: Action;
 }
 
-export type Message = FrameStatusMessage | FrameStatusForwardMessage | RelayMessage | RunMessage;
+// どこかのフレームで o が押されたら、タブ内の全フレームで覆いを止める・戻す
+export interface SuspendMessage {
+  type: "uvc:suspend";
+  suspended: boolean;
+}
+
+export interface SuspendApplyMessage {
+  type: "uvc:suspend-apply";
+  suspended: boolean;
+}
+
+export type Message =
+  | FrameStatusMessage
+  | FrameStatusForwardMessage
+  | RelayMessage
+  | RunMessage
+  | SuspendMessage
+  | SuspendApplyMessage;
 
 export interface RunResponse {
   ok: boolean;

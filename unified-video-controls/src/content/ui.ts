@@ -18,6 +18,10 @@ export const TEMPLATE = `
 <div class="wrap hidden">
   <div class="surface"></div>
   <div class="osd"></div>
+  <div class="debug">
+    <div class="debug-head"><span>デバッグ情報</span><div class="btn small copy">コピー</div><div class="btn small close">閉じる</div></div>
+    <div class="debug-body"></div>
+  </div>
   <div class="bar">
     <div class="seek">
       <div class="track"><div class="buffered"></div><div class="played"></div></div>
@@ -29,6 +33,13 @@ export const TEMPLATE = `
       <div class="btn mute" title="ミュート (m)"></div>
       <div class="vol"><div class="vol-track"><div class="vol-fill"></div></div></div>
       <div class="time"></div>
+      <div class="meter" title="素材の音量（プレイヤーの音量設定をかける前）。目盛りは -60〜0 dB。白い線は直近の最大値 (v で消す)">
+        <div class="meter-bars">
+          <div class="ch"><div class="fill"></div><div class="hold"></div></div>
+          <div class="ch"><div class="fill"></div><div class="hold"></div></div>
+        </div>
+        <div class="meter-db"></div>
+      </div>
       <div class="spacer"></div>
       <div class="rate-wrap">
         <div class="btn rate" title="再生速度 (Shift+< / Shift+>)"></div>
@@ -105,13 +116,47 @@ export const STYLE = `
 .cc { display: none; }
 .cc.available { display: flex; }
 .cc.active { box-shadow: inset 0 -2px 0 #fff; }
-.wrap.compact .vol, .wrap.compact .cc { display: none; }
+.wrap.compact .vol, .wrap.compact .cc, .wrap.compact .meter { display: none; }
+
+.meter { display: none; align-items: center; gap: 6px; margin-left: 12px; }
+.wrap.meter-on .meter { display: flex; }
+.meter-bars { display: flex; flex-direction: column; gap: 2px; width: 120px; }
+.ch { position: relative; height: 4px; border-radius: 1px; overflow: hidden; background: rgba(255, 255, 255, 0.18); }
+.fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0;
+  /* -60〜0 dB のうち、-12 dB から黄、-3 dB から赤 */
+  background: linear-gradient(to right, #4c4 0 80%, #ec4 80% 95%, #e44 95%);
+  background-size: 120px 100%;
+}
+.hold { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: #fff; }
+.meter-db { min-width: 64px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meter-db.clip { color: #f66; font-weight: 700; }
+
+.debug {
+  position: absolute; left: 8px; top: 8px; display: none; flex-direction: column;
+  max-width: min(560px, calc(100% - 16px)); max-height: calc(100% - 96px);
+  border-radius: 6px; background: rgba(0, 0, 0, 0.84); pointer-events: auto;
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.wrap.debug-on .debug { display: flex; }
+.wrap.blocked .debug { pointer-events: none; opacity: 0.3; }
+.debug-head {
+  display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15); font-weight: 700;
+}
+.debug-head span { margin-right: 6px; }
+.btn.small { min-width: 0; height: 22px; padding: 0 8px; font-size: 11px; background: rgba(255, 255, 255, 0.12); }
+.debug-body { overflow: auto; padding: 4px 8px 8px; white-space: pre-wrap; word-break: break-all; user-select: text; -webkit-user-select: text; }
+.debug-body .sec { margin: 6px 0 2px; color: #9cf; font-weight: 700; }
+.debug-body .k { color: #bbb; }
+
+.wrap.suspended > :not(.osd) { display: none !important; }
 
 .osd {
   position: absolute; left: 50%; top: 12%; transform: translateX(-50%);
   padding: 6px 14px; border-radius: 6px; background: rgba(0, 0, 0, 0.72);
   font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums;
-  opacity: 0; transition: opacity 0.15s; pointer-events: none;
+  opacity: 0; transition: opacity 0.15s; pointer-events: none; z-index: 2;
 }
 .osd.show { opacity: 1; }
 `;

@@ -70,6 +70,17 @@ describe("resolveAction: そのほかのキー", () => {
     expect(resolveAction(key("F"), seek)).toEqual({ type: "toggleFullscreen" });
   });
 
+  it("o で覆いの停止、i でデバッグ情報、v で音量計", () => {
+    expect(resolveAction(key("o"), seek)).toEqual({ type: "toggleSuspend" });
+    expect(resolveAction(key("i"), seek)).toEqual({ type: "toggleDebug" });
+    expect(resolveAction(key("v"), seek)).toEqual({ type: "toggleMeter" });
+  });
+
+  it("Ctrl+O や Shift+I は奪わない", () => {
+    expect(resolveAction(key("o", { ctrlKey: true }), seek)).toBeNull();
+    expect(resolveAction(key("I", { shiftKey: true }), seek)).toBeNull();
+  });
+
   it("Shift+M や Ctrl+F は奪わない", () => {
     expect(resolveAction(key("M", { shiftKey: true }), seek)).toBeNull();
     expect(resolveAction(key("f", { ctrlKey: true }), seek)).toBeNull();

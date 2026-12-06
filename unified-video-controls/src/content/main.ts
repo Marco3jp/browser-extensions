@@ -29,6 +29,7 @@ const consumedKeyCodes = new Set<string>();
 // ブラウザがプレイヤーに mouseenter などを送ってサイトのコントローラが出てしまう。その間はページ全体で止める
 const FULLSCREEN_SETTLE_MS = 150;
 let holdInputUntil = 0;
+let suspended = false;
 
 function holdInputEvents(ms: number): void {
   holdInputUntil = ms > 0 ? performance.now() + ms : 0;
@@ -62,7 +63,10 @@ function scan(): void {
   const found = new Set<HTMLVideoElement>();
   collectVideos(document, found);
   for (const v of found) {
-    if (!overlays.has(v)) overlays.set(v, new VideoOverlay(v, ctx));
+    if (overlays.has(v)) continue;
+    const overlay = new VideoOverlay(v, ctx);
+    if (suspended) overlay.setSuspended(true);
+    overlays.set(v, overlay);
   }
   ensureLoop();
 }
@@ -156,13 +160,16 @@ function onKeyDown(e: KeyboardEvent): void {
   if (desc && isTextEntryTarget(desc)) return;
   const action = resolveAction(e, settings.seek);
   if (!action) return;
+  // 止めている間は、戻すためのキー以外はサイトに渡す
+  if (suspended && action.type !== "toggleSuspend") return;
   const target = chooseTarget();
   if (!target) return;
 
   e.preventDefault();
   e.stopImmediatePropagation();
   consumedKeyCodes.add(e.code);
-  if (target.kind === "local") target.overlay.run(action);
+  if (action.type === "toggleSuspend") requestSuspend(!suspended);
+  else if (target.kind === "local") target.overlay.run(action);
   else relay(target.frameId, action);
 }
 
@@ -209,7 +216,7 @@ const INPUT_EVENT_TYPES = [
 ];
 
 function onInputEvent(e: Event): void {
-  if (!enabled) return;
+  if (!enabled || suspended) return;
   if (performance.now() < holdInputUntil) {
     e.stopImmediatePropagation();
     return;
@@ -238,6 +245,20 @@ function onBlur(): void {
     if (document.activeElement instanceof HTMLIFrameElement) return;
     leaveWindow();
   }, 0);
+}
+
+// --- 覆いの停止 ---
+
+function applySuspended(next: boolean): void {
+  if (suspended === next) return;
+  suspended = next;
+  for (const o of overlays.values()) o.setSuspended(next);
+}
+
+// 自分のフレームはすぐ切り替え、ほかのフレームには background 経由で伝える
+function requestSuspend(next: boolean): void {
+  applySuspended(next);
+  chrome.runtime.sendMessage<Message>({ type: "uvc:suspend", suspended: next }).catch(() => undefined);
 }
 
 // --- フレーム間のやりとり ---
@@ -271,6 +292,10 @@ chrome.runtime.onMessage.addListener((msg: Message, _sender, sendResponse: (r: R
   if (msg.type === "uvc:frame-status-forward" && isTop) {
     if (msg.status.hasVideo) remoteFrames.set(msg.frameId, msg.status);
     else remoteFrames.delete(msg.frameId);
+    return;
+  }
+  if (msg.type === "uvc:suspend-apply") {
+    applySuspended(msg.suspended);
     return;
   }
   if (msg.type === "uvc:run") {
