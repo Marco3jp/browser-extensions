@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>unified-video-controls 設定</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; margin: 24px; max-width: 760px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 20px; }
+  h2 { font-size: 15px; margin: 28px 0 8px; }
+  .help { color: #666; font-size: 12px; margin: 4px 0 10px; line-height: 1.6; }
+  table { border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 4px 10px 4px 0; text-align: left; font-weight: normal; }
+  th { white-space: nowrap; }
+  input[type="number"] { width: 6em; padding: 3px 4px; font: inherit; }
+  select { padding: 3px 4px; font: inherit; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 6em; padding: 6px; font: 13px/1.5 ui-monospace, monospace; }
+  label { font-size: 14px; }
+  .actions { margin-top: 28px; display: flex; gap: 12px; align-items: center; }
+  button { font: inherit; padding: 6px 16px; cursor: pointer; }
+  #status { color: #2a7; font-size: 13px; }
+  #status.error { color: #b00; }
+</style>
+</head>
+<body>
+  <h1>unified-video-controls 設定</h1>
+
+  <h2>左右キーのシーク量</h2>
+  <p class="help">修飾キーごとに、秒数かフレーム数を決めます。「使わない」にしたキーはサイトやブラウザにそのまま渡します。</p>
+  <table>
+    <tbody id="seek-rows"></tbody>
+  </table>
+  <p class="help">
+    Windows・Linux の Chrome では Alt+←→ がブラウザの「戻る・進む」に割り当てられています。<br />
+    フレーム送りは、再生中に測ったフレームの間隔を使います。まだ測れていない動画は 30fps として送ります。
+  </p>
+
+  <h2>コントローラを隠すまでの秒数</h2>
+  <table>
+    <tr><th>動画の上でカーソルを止めたとき</th><td><input type="number" id="idle-on-video" min="0" max="60" step="0.1" /> 秒</td></tr>
+    <tr><th>カーソルが動画の外に出たとき</th><td><input type="number" id="left-video" min="0" max="60" step="0.1" /> 秒</td></tr>
+    <tr><th>ウィンドウから離れたとき</th><td><input type="number" id="left-window" min="0" max="60" step="0.1" /> 秒</td></tr>
+  </table>
+  <p class="help">「ウィンドウから離れたとき」は、別のウィンドウを操作したとき・Alt+Tab で切り替えたとき・カーソルがウィンドウの外に出たときです。0 にするとすぐ隠します。</p>
+  <label><input type="checkbox" id="keep-while-paused" /> 一時停止中はコントローラを出したままにする</label>
+
+  <h2>使うサイト</h2>
+  <p class="help">
+    1行に1つ、ドメインを書きます。ここに書いたサイトにだけ拡張が入ります。サブドメインも対象になります（example.com と書けば www.example.com や video.example.com も）。<br />
+    動画が別ドメインの iframe に入っているサイトは、iframe のドメインも書きます。動画のあるページでツールバーのポップアップを開くと、iframe のドメインも出ます。<br />
+    新しく足したサイトは、開いているタブを開き直すと反映されます。
+  </p>
+  <textarea id="enabled-domains" spellcheck="false" placeholder="example.com"></textarea>
+
+  <h2>クリックで再生・停止しないサイト</h2>
+  <p class="help">動画の上にサイトのボタン（広告のスキップ、字幕メニューなど）が出て押せなくなるサイトを書きます。動画のクリックはサイトに渡し、コントローラの操作とキー操作だけを使います。</p>
+  <textarea id="pass-click-domains" spellcheck="false"></textarea>
+
+  <div class="actions">
+    <button id="save" type="button">保存</button>
+    <button id="reset" type="button">既定値に戻す</button>
+    <span id="status"></span>
+  </div>
+
+  <script type="module" src="/src/options.ts"></script>
+</body>
+</html>
